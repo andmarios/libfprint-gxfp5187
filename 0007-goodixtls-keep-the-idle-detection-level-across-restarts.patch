@@ -1,0 +1,84 @@
+goodixtls: keep the idle detection level across restarts
+
+The first background after fprintd starts was gated on the fixed fallback
+floor (340). A unit idling below it read as "finger down" for ever, so no
+background was taken, calibration never ran and enrolment always failed with
+"remove finger". Persist the measured idle level and derive the floor from
+it; with none on record, take the first background on trust.
+
+--- a/libfprint/drivers/goodixtls/goodixtls.c
++++ b/libfprint/drivers/goodixtls/goodixtls.c
+@@ -1114,8 +1114,8 @@
+         break;                                     /* no finger: good */
+       if (timeout)
+         {
+-          fp_warn ("finger still down after %d ms: background degraded",
+-                   GX_BG_WAIT_MS);
++          fp_warn ("finger still down after %d ms (mean %d, floor %d): background degraded",
++                   GX_BG_WAIT_MS, gx_fdt_mean (cur), self->fdt_abs);
+           self->bg_dirty = TRUE;
+           break;
+         }
+@@ -1125,6 +1125,37 @@
+   return TRUE;
+ }
+ 
++/* This unit's idle detection level, kept across fprintd restarts. Without it
++ * the first background after a start is gated on the fallback floor, and a
++ * unit idling below that floor reads as "finger down" for ever: no background,
++ * so no calibration, so no floor of its own. */
++#define GX_FDT_IDLE_FILE "/var/lib/fprint/.goodixtls-fdt-idle"
++
++static int
++gx_load_fdt_idle (void)
++{
++  g_autofree gchar *txt = NULL;
++  int idle;
++
++  if (!g_file_get_contents (GX_FDT_IDLE_FILE, &txt, NULL, NULL))
++    return 0;
++  idle = atoi (txt);
++  return idle >= 100 && idle <= 4000 ? idle : 0;
++}
++
++static void
++gx_save_fdt_idle (int idle)
++{
++  g_autofree gchar *txt = NULL;
++
++  if (ABS (idle - gx_load_fdt_idle ()) <= 3)
++    return;
++  txt = g_strdup_printf ("%d\n", idle);
++  if (!g_file_set_contents_full (GX_FDT_IDLE_FILE, txt, -1,
++                                 G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL))
++    fp_warn ("cannot save the idle detection level to %s", GX_FDT_IDLE_FILE);
++}
++
+ /* Detection baseline; taken right after the background, finger absent. The
+  * absolute floor is derived from THIS unit's idle level rather than a fixed
+  * number: a finger only ever pulls the mean down, so the floor sits a fixed
+@@ -1149,6 +1180,7 @@
+   self->fdt_abs = gx_fdt_mean (self->fdt_base) - GOODIX_FDT_ABS_MARGIN;
+   fp_dbg ("FDT calibrated: idle mean=%d -> floor=%d (drop>%d)",
+           gx_fdt_mean (self->fdt_base), self->fdt_abs, GOODIX_FDT_DROP);
++  gx_save_fdt_idle (gx_fdt_mean (self->fdt_base));
+   return TRUE;
+ }
+ 
+@@ -2260,9 +2292,13 @@
+ {
+   self->spi_fd = -1;
+   self->irq_fd = -1;
+-  /* Fallback floor until the first calibration measures this unit; the
+-   * measured value is kept across opens (fprintd keeps the device object). */
+-  self->fdt_abs = GOODIX_FDT_ABS;
++  /* The floor comes from this unit's last measured idle level. With none on
++   * record (first use) it is 0, which no reading is below: the first
++   * background is then taken on trust, as a fixed fallback (GOODIX_FDT_ABS)
++   * locks out every unit that idles below it. */
++  int idle = gx_load_fdt_idle ();
++
++  self->fdt_abs = idle ? idle - GOODIX_FDT_ABS_MARGIN : 0;
+ }
+ 
+ static void
