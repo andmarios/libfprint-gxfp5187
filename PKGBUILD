@@ -49,6 +49,7 @@ source=(
   0005-goodixtls-read-the-key-at-its-11034-address-after-enable.patch
   0006-goodixtls-faster-capture-background-reuse-parallel-matching.patch
   0007-goodixtls-keep-the-idle-detection-level-across-restarts.patch
+  0008-goodixtls-recover-from-a-stale-idle-detection-level.patch
   60-goodixtls-spidev.rules
   goodixtls-spidev.modprobe.conf
   goodixtls-spidev.modules-load.conf
@@ -62,6 +63,7 @@ sha256sums=('18fcee9ffb2adb9ba2ea229850e9266d0bcad2df5fad556beffce6c8ba84f192'
             '40ef74467c2cc6d8878fc3cf15f6f4fa295cf886b07ac4f322831b34f38a71ec'
             '0791aaaab9d320358b579743fee1d426863094c89007c26227e37d550156f286'
             '39cfba651668d2ec738f46d27553277befc71a7e758d352738631dbe406c753e'
+            '6ed391077b2d38002bc881be26e3a0bdac9997a6622986e2463978912c149eb3'
             '5da59e7189c12e5c022f9726827f903944b7059fbd473551dbf52a014c0a71dc'
             '3582641437341e2f27814a89c7a1bb6b91a5a3f6599e63f5696253c0d737d3bd'
             '9731f3b814e0282987ab3cd939c7484485cebae05b0a246d3ffb922d1a5c32ad'
