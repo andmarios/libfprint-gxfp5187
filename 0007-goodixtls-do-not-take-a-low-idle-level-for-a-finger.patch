@@ -1,0 +1,137 @@
+From 03618c193fac298c1f12a5ef1d1e507444ee25a0 Mon Sep 17 00:00:00 2001
+From: Marios Andreopoulos <opensource@andmarios.com>
+Date: Fri, 25 Dec 2026 00:44:17 +0200
+Subject: [PATCH] goodixtls: do not take a low idle level for a finger
+
+The first background after fprintd starts is gated on the fixed fallback
+floor, 340. A unit that idles below it (337 on a MACH-WX9 with firmware 11034)
+read as "finger down" for ever: no background, so no calibration, so no floor
+of its own, and enrolment always failed with "remove finger". Mikkel Georgsen
+found the cause.
+
+- Lower the fallback to 300: below the idle levels seen so far (364, 354 and
+  337), and above what a finger pulls them down to, about 100 counts lower.
+
+- Do not depend on that number either. After three backgrounds in a row given
+  up on for a finger that never went away, take the next one on trust; the
+  calibration that follows sets the floor of the unit. Not after the first: a
+  finger resting on the sensor at login is far more common, and fprintd starts
+  the verification again at once. Nor while a press that has served a capture
+  may still be there, which would let it serve again.
+
+- A level that rises more than 30 counts above the baseline means that the
+  baseline was taken with a finger down, and no press would be detected against
+  it: drop the background and ask for the finger to be removed.
+
+- Log the level and the floor with the "finger still down" warning.
+
+Checked against a simulated sensor, running this code, with idle levels from
+364 down to 250: a press always gets through, after about 8 s at worst below
+the fallback, and one press never serves twice.
+
+Co-authored-by: Mikkel Georgsen <msgeorgsen@gmail.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ libfprint/drivers/goodixtls/goodixtls.c | 40 +++++++++++++++++++++++--
+ libfprint/drivers/goodixtls/goodixtls.h |  9 ++++--
+ 2 files changed, 45 insertions(+), 4 deletions(-)
+
+diff --git a/libfprint/drivers/goodixtls/goodixtls.c b/libfprint/drivers/goodixtls/goodixtls.c
+index 4e62b917..ece62d4e 100644
+--- a/libfprint/drivers/goodixtls/goodixtls.c
++++ b/libfprint/drivers/goodixtls/goodixtls.c
+@@ -135,6 +135,7 @@ struct _FpiDeviceGoodixTls
+   int           fdt_base[12]; /* finger-detection baseline (finger absent) */
+   int           fdt_abs;      /* per-unit absolute floor, derived from baseline */
+   gboolean      bg_dirty;     /* background taken with a finger down */
++  int           bg_timeouts;  /* backgrounds in a row given up on that way */
+   gboolean      await_lift;   /* the press on the sensor has already been used */
+ };
+ 
+@@ -1081,6 +1082,17 @@ gx_finger_present (FpiDeviceGoodixTls *self)
+ /* How long to wait for the finger to be lifted before taking the background. */
+ #define GX_BG_WAIT_MS 2000
+ 
++/* After this many backgrounds in a row given up on for a finger that never
++ * went away, blame the floor instead. An idle level below it reads as "finger
++ * down" for ever, and only a calibration, which needs a background, could
++ * correct it: a unit that idles below GOODIX_FDT_ABS would be locked out. Not
++ * on the first one: a finger resting on the sensor is far more common, and
++ * fprintd starts a verification again right after "remove finger". Nor while a
++ * press that has served a capture may still be there (await_lift): it would
++ * become the new idle level, and stop having to be lifted before the next
++ * operation. */
++#define GX_BG_MAX_TIMEOUTS 3
++
+ /* Takes the background with the finger LIFTED. A finger left resting on the
+  * sensor when the operation starts ends up in the background, the difference
+  * then cancels out, and the capture is worthless — observed as verifications
+@@ -1114,12 +1126,21 @@ gx_take_background (FpiDeviceGoodixTls *self)
+         break;                                     /* no finger: good */
+       if (timeout)
+         {
+-          fp_warn ("finger still down after %d ms: background degraded",
+-                   GX_BG_WAIT_MS);
++          fp_warn ("finger still down after %d ms (mean %d, floor %d): background degraded",
++                   GX_BG_WAIT_MS, gx_fdt_mean (cur), self->fdt_abs);
+           self->bg_dirty = TRUE;
++          if (!self->await_lift && ++self->bg_timeouts >= GX_BG_MAX_TIMEOUTS)
++            {
++              fp_warn ("%d times in a row: taking this for the idle level, "
++                       "the next background is taken on trust", self->bg_timeouts);
++              self->fdt_abs = 0;
++              self->bg_timeouts = 0;
++            }
+           break;
+         }
+     }
++  if (!self->bg_dirty)
++    self->bg_timeouts = 0;
+   if (waited)
+     fp_info ("background delayed %d ms (finger was down)", waited);
+   return TRUE;
+@@ -1872,6 +1893,21 @@ gx_wait_on (FpiSsm *ssm, FpDevice *dev, GxTask *t)
+         fp_dbg ("wait-on: mean=%d drop=%d (floor %d / drop %d)",
+                 gx_fdt_mean (cur), gx_fdt_drop (self->fdt_base, cur),
+                 self->fdt_abs, GOODIX_FDT_DROP);
++      /* A finger only ever pulls the level down, so one that rises this far
++       * above the baseline means that the baseline, and the background with
++       * it, were taken with a finger down: on trust (see
++       * gx_take_background()), or with a light touch that stayed above the
++       * fallback floor. No press would be detected against them: start again
++       * with new ones. */
++      if (gx_fdt_drop (self->fdt_base, cur) < -GOODIX_FDT_DROP)
++        {
++          fp_info ("baseline taken with a finger down (mean %d, now %d): starting over",
++                   gx_fdt_mean (self->fdt_base), gx_fdt_mean (cur));
++          self->bg_time = 0;
++          fpi_ssm_mark_failed (ssm,
++            fpi_device_retry_new (FP_DEVICE_RETRY_REMOVE_FINGER));
++          return;
++        }
+       /* A press that has served a capture does not serve another one. With a
+        * reused background nothing else separates two operations, and a finger
+        * resting on the sensor after an unlock would approve whatever asks
+diff --git a/libfprint/drivers/goodixtls/goodixtls.h b/libfprint/drivers/goodixtls/goodixtls.h
+index 121ef86d..9a3ece27 100644
+--- a/libfprint/drivers/goodixtls/goodixtls.h
++++ b/libfprint/drivers/goodixtls/goodixtls.h
+@@ -91,8 +91,13 @@
+  * floor lands near 340 — the value this used to be hard-coded to. On another
+  * unit whose idle sits elsewhere, a fixed 340 was the portability bug behind
+  * the "huge amount of failed attempts" report: a sensor idling below it reads
+- * as a finger on every poll and captures noise. See self->fdt_abs. */
+-#define GOODIX_FDT_ABS  340
++ * as a finger on every poll and captures noise. See self->fdt_abs.
++ *
++ * The fallback has to sit below the idle level of every unit, or the first
++ * background is refused and there is never a baseline, and above the level a
++ * finger pulls it down to, about 100 counts lower. Idle levels seen so far:
++ * 364, 354 and 337; as a fallback, 340 locked the last one out. */
++#define GOODIX_FDT_ABS  300
+ 
+ /* How far below the measured idle mean the per-unit absolute floor sits.
+  * Chosen so idle≈364 − margin reproduces the previous 340 on the author's
+-- 
+2.98.0
+
