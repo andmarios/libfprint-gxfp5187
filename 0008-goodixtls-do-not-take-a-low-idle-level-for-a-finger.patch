@@ -1,4 +1,4 @@
-From 03618c193fac298c1f12a5ef1d1e507444ee25a0 Mon Sep 17 00:00:00 2001
+From 069b73b5c46dec6539fda939ce041318f8ea8e02 Mon Sep 17 00:00:00 2001
 From: Marios Andreopoulos <opensource@andmarios.com>
 Date: Fri, 25 Dec 2026 00:44:17 +0200
 Subject: [PATCH] goodixtls: do not take a low idle level for a finger
@@ -37,7 +37,7 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  2 files changed, 45 insertions(+), 4 deletions(-)
 
 diff --git a/libfprint/drivers/goodixtls/goodixtls.c b/libfprint/drivers/goodixtls/goodixtls.c
-index 4e62b917..ece62d4e 100644
+index 58dd18f8..06aa1b1b 100644
 --- a/libfprint/drivers/goodixtls/goodixtls.c
 +++ b/libfprint/drivers/goodixtls/goodixtls.c
 @@ -135,6 +135,7 @@ struct _FpiDeviceGoodixTls
@@ -48,7 +48,7 @@ index 4e62b917..ece62d4e 100644
    gboolean      await_lift;   /* the press on the sensor has already been used */
  };
  
-@@ -1081,6 +1082,17 @@ gx_finger_present (FpiDeviceGoodixTls *self)
+@@ -1083,6 +1084,17 @@ gx_finger_present (FpiDeviceGoodixTls *self)
  /* How long to wait for the finger to be lifted before taking the background. */
  #define GX_BG_WAIT_MS 2000
  
@@ -66,7 +66,7 @@ index 4e62b917..ece62d4e 100644
  /* Takes the background with the finger LIFTED. A finger left resting on the
   * sensor when the operation starts ends up in the background, the difference
   * then cancels out, and the capture is worthless — observed as verifications
-@@ -1114,12 +1126,21 @@ gx_take_background (FpiDeviceGoodixTls *self)
+@@ -1116,12 +1128,21 @@ gx_take_background (FpiDeviceGoodixTls *self)
          break;                                     /* no finger: good */
        if (timeout)
          {
@@ -90,7 +90,7 @@ index 4e62b917..ece62d4e 100644
    if (waited)
      fp_info ("background delayed %d ms (finger was down)", waited);
    return TRUE;
-@@ -1872,6 +1893,21 @@ gx_wait_on (FpiSsm *ssm, FpDevice *dev, GxTask *t)
+@@ -1874,6 +1895,21 @@ gx_wait_on (FpiSsm *ssm, FpDevice *dev, GxTask *t)
          fp_dbg ("wait-on: mean=%d drop=%d (floor %d / drop %d)",
                  gx_fdt_mean (cur), gx_fdt_drop (self->fdt_base, cur),
                  self->fdt_abs, GOODIX_FDT_DROP);

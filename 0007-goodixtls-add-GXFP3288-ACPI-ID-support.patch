@@ -1,0 +1,69 @@
+From: Zhenya Zhvak <zhvakin1999@gmail.com>
+Date: Wed, 23 Dec 2026 13:21:40 +0700
+Subject: [PATCH] goodixtls: add GXFP3288 ACPI ID support
+
+Some laptops expose the same Goodix SPI fingerprint sensor under the
+GXFP3288 ACPI HID instead of GXFP5187.
+
+- Add GXFP3288 to goodixtls_id_table[] so libfprint matches spidev
+  devices with that ACPI ID.
+- Match either "GXFP5187" or "GXFP3288" in gx_discover_gpios() when
+  scanning the DSDT for the sensor's GPIO resources.
+- Update the driver comment, full_name, and firmware log messages to
+  mention both GXFP5187 and GXFP3288.
+---
+ libfprint/drivers/goodixtls/goodixtls.c | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/libfprint/drivers/goodixtls/goodixtls.c b/libfprint/drivers/goodixtls/goodixtls.c
+index 4e62b917..cced0265 100644
+--- a/libfprint/drivers/goodixtls/goodixtls.c
++++ b/libfprint/drivers/goodixtls/goodixtls.c
+@@ -1,5 +1,5 @@
+ /*
+- * Goodix GXFP5187 SPI (TLS-PSK) driver for libfprint
++ * Goodix GXFP5187/GXFP3288 SPI (TLS-PSK) driver for libfprint
+  *
+  * Copyright (C) 2026 Benjamin Allègre (https://github.com/Sigfrodr)
+  * Copyright (C) 2026 Marios Andreopoulos <opensource@andmarios.com>
+@@ -152,5 +152,6 @@ fpi_tod_shared_driver_get_type (void)
+ 
+ static const FpIdEntry goodixtls_id_table[] = {
+   { .udev_types = FPI_DEVICE_UDEV_SUBTYPE_SPIDEV, .spi_acpi_id = "GXFP5187" },
++  { .udev_types = FPI_DEVICE_UDEV_SUBTYPE_SPIDEV, .spi_acpi_id = "GXFP3288" },
+   { .udev_types = 0 }
+ };
+@@ -609,6 +610,7 @@ gx_discover_gpios (gchar **chip_out, guint *reset_out, guint *irq_out)
+   d = (const guint8 *) dsdt;
+   for (off = 0; off + 8 <= len; off++)
+-    if (memcmp (d + off, "GXFP5187", 8) == 0)
++    if (memcmp (d + off, "GXFP5187", 8) == 0 ||
++        memcmp (d + off, "GXFP3288", 8) == 0)
+       {
+         found = TRUE;
+         break;
+@@ -2103,12 +2105,12 @@ gx_identify_firmware (FpiDeviceGoodixTls *self)
+       if (g_str_equal (fw, f->version))
+         {
+-          fp_info ("GXFP5187 firmware: %s (key at 0x%08x, read %s enable)",
++          fp_info ("GXFP5187/GXFP3288 firmware: %s (key at 0x%08x, read %s enable)",
+                    fw, f->psk_addr, f->psk_after_enable ? "after" : "before");
+           return f;
+         }
+     }
+   f = &gx_firmwares[0];
+-  fp_warn ("unknown GXFP5187 firmware %s; trying the key layout of %s "
++  fp_warn ("unknown GXFP5187/GXFP3288 firmware %s; trying the key layout of %s "
+            "(0x%08x). If the TLS handshake fails, this firmware needs support.",
+            fw, f->version, f->psk_addr);
+   return f;
+@@ -2285,6 +2287,6 @@ fpi_device_goodixtls_class_init (FpiDeviceGoodixTlsClass *klass)
+ 
+   dev_class->id = "goodixtls";
+-  dev_class->full_name = "Goodix GXFP5187 SPI (TLS-PSK)";
++  dev_class->full_name = "Goodix GXFP5187/GXFP3288 SPI (TLS-PSK)";
+   dev_class->type = FP_DEVICE_TYPE_UDEV;
+   dev_class->id_table = goodixtls_id_table;
+   dev_class->scan_type = FP_SCAN_TYPE_PRESS;
+-- 
+2.56.1
