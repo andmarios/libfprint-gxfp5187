@@ -9,7 +9,7 @@
 pkgname=libfprint-gxfp5187
 _pkgname=libfprint
 pkgver=1.94.100
-pkgrel=5
+pkgrel=7
 pkgdesc="Library for fingerprint readers, with a driver for the Goodix GXFP5187 SPI sensor (Huawei MateBook X Pro 2018)"
 url="https://fprint.freedesktop.org/"
 arch=(x86_64)
@@ -53,6 +53,7 @@ source=(
   goodixtls-spidev.modprobe.conf
   goodixtls-spidev.modules-load.conf
   fprintd-goodixtls.conf
+  fprintd-goodixtls.sleep
 )
 sha256sums=('18fcee9ffb2adb9ba2ea229850e9266d0bcad2df5fad556beffce6c8ba84f192'
             '41eaf706f13caf1598f3d2f9687fcd78e9d40b6025b66263ffc4beabf96e8b4c'
@@ -65,7 +66,8 @@ sha256sums=('18fcee9ffb2adb9ba2ea229850e9266d0bcad2df5fad556beffce6c8ba84f192'
             '73368d1ca325e42dc9b3863b019f72dcf259a65944f3b8aaa49656e1dec27e4e'
             '3582641437341e2f27814a89c7a1bb6b91a5a3f6599e63f5696253c0d737d3bd'
             '9731f3b814e0282987ab3cd939c7484485cebae05b0a246d3ffb922d1a5c32ad'
-            '7e0e49a3743a5e8ef6d560c469bf7a1c29fd45e217aa4a1581070d30a65a8d00')
+            '7e0e49a3743a5e8ef6d560c469bf7a1c29fd45e217aa4a1581070d30a65a8d00'
+            '7f2d01af5aec91cc324d9367ce71287bce10068e7bd96b479ae7dfb98f5a7f98')
 
 prepare() {
   cd $_pkgname
@@ -103,6 +105,8 @@ package() {
     "$pkgdir/usr/lib/modules-load.d/goodixtls-spidev.conf"
   install -Dm644 fprintd-goodixtls.conf \
     "$pkgdir/usr/lib/systemd/system/fprintd.service.d/goodixtls.conf"
+  install -Dm755 fprintd-goodixtls.sleep \
+    "$pkgdir/usr/lib/systemd/system-sleep/fprintd-goodixtls"
 }
 
 # vim:set sw=2 sts=-1 et:

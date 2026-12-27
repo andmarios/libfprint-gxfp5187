@@ -53,7 +53,10 @@ Plasma's lock screen uses fingerprints by itself through
 - `spidev bufsiz=65536`, needed for the ~22 kB image frame;
 - an fprintd drop-in that lets fprintd drive the sensor's reset and interrupt
   lines (`DeviceAllow=/dev/gpiochip0 rw`) and keeps fprintd resident, so the
-  fingerprint is offered as soon as the lock screen appears.
+  fingerprint is offered as soon as the lock screen appears;
+- a systemd-sleep hook that stops fprintd before the system sleeps. Otherwise
+  fprintd can lose track of the reader when the lock screen is waiting for a
+  finger, and it stays unusable after resume. fprintd starts again on demand.
 
 ## If the sensor stops answering
 

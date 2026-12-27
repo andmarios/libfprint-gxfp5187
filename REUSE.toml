@@ -9,6 +9,7 @@ path = [
     "*.install",
     "*.rules",
     "*.conf",
+    "*.sleep",
 ]
 SPDX-FileCopyrightText = ["Arch Linux contributors", "Marios Andreopoulos"]
 SPDX-License-Identifier = "0BSD"

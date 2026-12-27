@@ -1,0 +1,11 @@
+#!/bin/sh
+# systemd-sleep hook, shipped with the goodixtls libfprint driver.
+#
+# If the system goes to sleep while the lock screen waits for a finger, fprintd
+# (1.94.5) cancels the verification, fails to close the reader because it is
+# suspended, and forgets that it is open. Every later attempt then fails with
+# "The device has already been opened!". Stop fprintd before sleeping: D-Bus
+# starts it again when it is needed.
+case $1 in
+  pre) systemctl stop fprintd.service || : ;;
+esac
